@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const DEMO = !!window.LALITS_DEMO;
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const KEY = DEMO ? 'lalits-pos-demo-v3' : 'lalits-pos-v1';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
