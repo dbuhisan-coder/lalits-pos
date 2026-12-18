@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+def appUrl = project.findProperty('appUrl') ?: 'https://example.github.io/lalits-pos/'
+android {
+    namespace 'ph.lalits.pos'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ph.lalits.pos'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'APP_URL', "\"${appUrl}\""
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            storeFile file('lalits-release.jks')
+            storePassword 'lalitspos'
+            keyAlias 'lalits'
+            keyPassword 'lalitspos'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
