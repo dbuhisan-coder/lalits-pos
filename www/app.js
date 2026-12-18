@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const DEMO = !!window.LALITS_DEMO;
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.1.0';
 const KEY = DEMO ? 'lalits-pos-demo-v3' : 'lalits-pos-v1';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -434,6 +434,7 @@ function renderSell() {
     <div class="kpi"><span>Cash Should Be</span><b>${peso(t.expected)}</b></div>
     <div class="kpi"><span>Dressed Chicken Left</span><b>${fmtQ(item('dressed').qty)}</b></div>
   </div>
+  ${syncCard()}
   ${al.trim() ? `<div class="alerts">${al}</div>` : ''}
   <div class="sell"><div class="main-col"><div class="poster"><h2>Lechon Manok <b>Init Pa!</b></h2><span class="tagline">Pasmo Na\'ng Bitok? <em>Lalits Na!</em></span></div><div class="prod">
     <button data-add="whole"><img src="whole.jpg" alt="Whole lechon manok"><span class="add" aria-hidden="true"></span><span class="hot">Init<br>Pa!</span>${cart.whole ? `<span class="cnt">×${cart.whole}</span>` : ''}<span class="lbl"><span class="n">Whole</span><span class="p">${peso(P.priceWhole)}</span></span></button>
@@ -472,6 +473,7 @@ function bindSell() {
   $('#done').onclick = sell;
   $('#close').onclick = closingForm;
   if ($('#dsGo')) $('#dsGo').onclick = statusForm;
+  bindSyncCard();
   document.querySelectorAll('[data-void]').forEach(b => b.onclick = () => voidSale(b.dataset.void));
 }
 function sell() {
@@ -644,7 +646,7 @@ function renderReport() {
   const wkWhole = wkSales.reduce((a, s) => a + s.whole, 0), wkHalf = wkSales.reduce((a, s) => a + s.half, 0);
   const wkCost = S.moves.filter(m => m.type === 'restock' && days.includes(dayKey(m.at))).reduce((a, m) => a + m.cost, 0);
   const sh = S.shifts.slice(-14).reverse();
-  return `<h2 style="margin-bottom:10px">Reports</h2>
+  return `<h2 style="margin-bottom:10px">Reports</h2>${liveCard()}
   <div class="kpis">
     <div class="kpi"><span>Sales, Last 7 Days</span><b>${peso(wk)}</b></div>
     <div class="kpi"><span>Whole / Half Sold</span><b>${wkWhole} / ${wkHalf}</b></div>
@@ -732,13 +734,50 @@ function bindSettings() {
 
 /* ---------- sync ---------- */
 let syncing = false;
+/* ---------- Sync To Owner (staff) and Live From All Phones (owner) ---------- */
+function syncLine() {
+  if (DEMO) return 'Demo Mode: sending is off here. In the installed app this sends to the owner\'s Google Sheet.';
+  if (!S.settings.sheetUrl) return 'Not set up on this phone yet. The owner needs to paste the Google Sheet link in Settings.';
+  const n = S.queue.length, last = S.lastSync ? 'Last sent ' + (dayKey(S.lastSync) === dayKey(Date.now()) ? 'today ' + hm(S.lastSync) : stamp(S.lastSync)) : 'Never sent yet';
+  return (n ? `<b>${n} record${n > 1 ? 's' : ''} waiting</b> · ` : '<b>All sent ✓</b> · ') + last + (navigator.onLine ? ' · Sends by itself every 3 minutes' : ' · <b>No internet</b>, will send when back online');
+}
+function syncCard() {
+  return `<div class="card synccard"><div><b class="sc-t">Sync To Owner</b><br><span class="mute" id="syncLine">${syncLine()}</span></div>
+    <button class="btn-red" id="syncGo" type="button">Sync Now</button></div>`;
+}
+function bindSyncCard() { const b = $('#syncGo'); if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Sending…'; await trySync(true); b.disabled = false; b.textContent = 'Sync Now'; const l = $('#syncLine'); if (l) l.innerHTML = syncLine(); }; }
+let live = null, liveAt = 0;
+async function fetchLive() {
+  if (DEMO) return toast('Demo Mode: live data works in the installed app.');
+  if (!S.settings.sheetUrl) return toast('Paste the Google Sheet link in Settings first.');
+  if (!navigator.onLine) return toast('No internet. Connect first.');
+  const btn = $('#liveGo'); if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
+  try {
+    const r = await fetch(S.settings.sheetUrl + (S.settings.sheetUrl.includes('?') ? '&' : '?') + 'action=summary&day=' + dayKey(Date.now()));
+    const d = await r.json(); if (!d.ok) throw new Error(d.error || 'No data');
+    live = d; liveAt = Date.now(); render();
+  } catch (e) { toast('Could not load live data. Update the Google Sheet script (see guide).'); if (btn) { btn.disabled = false; btn.textContent = 'Refresh'; } }
+}
+function liveCard() {
+  const L = live;
+  const body = !L ? '<p class="mute">Tap Refresh to see what every phone has sent to your Google Sheet today.</p>' : `
+    <p class="mute" style="margin:0 0 8px">Updated ${hm(liveAt)} · Sales as of the last sync from each phone.</p>
+    <div class="daysum"><div><span>Sales Today</span><b>${peso(L.total)}</b></div><div><span>Whole</span><b>${esc(L.whole)}</b></div><div><span>Half</span><b>${esc(L.half)}</b></div><div><span>Orders</span><b>${esc(L.orders)}</b></div></div>
+    ${(L.devices || []).length ? `<div style="overflow-x:auto"><table><tr><th>Phone</th><th class="r">Orders</th><th class="r">Whole</th><th class="r">Half</th><th class="r">Sales</th><th class="r">Last Sale</th></tr>
+      ${L.devices.map(d => `<tr><td>${esc(d.device)}${d.cashier ? '<br><span class="mute">' + esc(d.cashier) + '</span>' : ''}</td><td class="r">${esc(d.orders)}</td><td class="r">${esc(d.whole)}</td><td class="r">${esc(d.half)}</td><td class="r">${peso(d.total)}</td><td class="r">${esc(d.last || '')}</td></tr>`).join('')}</table></div>` : '<p class="mute">No sales synced yet today.</p>'}
+    ${(L.stock || []).length ? `<h4 class="lh">Stock Left (latest from phones)</h4><div class="livestock">${L.stock.map(x => `<div><span>${esc(x.item)}</span><b>${esc(x.balance)}${x.unit === '%' ? '%' : ''}</b></div>`).join('')}</div>` : ''}
+    ${L.status ? `<h4 class="lh">Last Stock Status</h4><p class="mute" style="margin:0">${esc(L.status.at)} · ${esc(L.status.type)}${L.status.cashier ? ' by ' + esc(L.status.cashier) : ''}</p>` : ''}
+    ${L.shift ? `<h4 class="lh">Store</h4><p class="mute" style="margin:0">${esc(L.shift.status === 'CLOSED' ? 'Closed' : 'Open')} · opened ${esc(L.shift.openedAt)}${L.shift.closedAt ? ' · closed ' + esc(L.shift.closedAt) : ''}${L.shift.overShort !== '' && L.shift.overShort != null ? ' · over/short ' + peso(L.shift.overShort) : ''}</p>` : ''}`;
+  return `<div class="card"><h3>Live From All Phones</h3><div class="row" style="justify-content:flex-end;margin-top:-6px"><button class="btn-ghost" id="liveGo" type="button">Refresh</button></div>${body}</div>`;
+}
+
 async function trySync(manual) {
   header();
   if (DEMO) { if (manual) toast('Demo Mode: sync to Google Sheets is off here.'); return; }
   const url = S.settings.sheetUrl;
   if (!url) { if (manual) toast('Wala pang Google Sheets URL sa Settings.'); return; }
   if (!navigator.onLine) { if (manual) toast('Offline. Ise-sync pag may internet na.'); return; }
-  if (syncing || !S.queue.length) { if (manual && !S.queue.length) toast('All records already synced.'); return; }
+  if (syncing || !S.queue.length) { if (manual && !S.queue.length) toast('All records already sent to the owner ✓'); return; }
   syncing = true;
   const batch = S.queue.slice(0, 200);
   try {
@@ -746,15 +785,17 @@ async function trySync(manual) {
     const out = await res.json();
     if (!out.ok) throw new Error(out.error || 'Sync failed');
     S.queue.splice(0, batch.length); S.lastSync = Date.now(); save();
-    if (manual) toast('Synced ' + batch.length + ' record(s) to Google Sheets.');
+    if (manual) toast('Sent ' + batch.length + ' record(s) to the owner ✓');
+    if (S.queue.length) { syncing = false; return trySync(manual); }
   } catch (e) {
     if (manual) toast('Sync failed: ' + (e.message || 'no connection') + '. Will retry.');
-  } finally { syncing = false; header(); if (view === 'settings') render(); }
+  } finally { syncing = false; header(); if (view === 'settings') render(); const l = $('#syncLine'); if (l) l.innerHTML = syncLine(); }
   if (S.queue.length && !manual) setTimeout(trySync, 1500);
 }
 addEventListener('online', () => trySync());
 addEventListener('offline', header);
-setInterval(() => trySync(), 60000);
+const SYNC_EVERY = 3 * 60 * 1000; // automatic send every 3 minutes
+setInterval(() => { trySync(); if (view === 'report' && isOwner() && live && document.visibilityState === 'visible') fetchLive(); }, SYNC_EVERY);
 
 /* ---------- app updates ---------- */
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) > (y[i] || 0)) return true; if ((x[i] || 0) < (y[i] || 0)) return false; } return false; };
@@ -812,7 +853,7 @@ function logout() {
 }
 
 /* ---------- router ---------- */
-const views = {sell: [renderSell, bindSell], stock: [renderStock, bindStock], report: [renderReport, () => {}], settings: [renderSettings, bindSettings]};
+const views = {sell: [renderSell, bindSell], stock: [renderStock, bindStock], report: [renderReport, () => { if ($('#liveGo')) $('#liveGo').onclick = fetchLive; }], settings: [renderSettings, bindSettings]};
 function render() {
   const u = me(), nav = $('#nav');
   if (!u) { $('#app').innerHTML = renderLogin(); bindLogin(); nav.style.display = 'none'; header(); return; }

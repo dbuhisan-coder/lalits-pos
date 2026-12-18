@@ -39,6 +39,15 @@ The phone has to download the app once from a web address. After that it opens a
 
 Done. Try it once in airplane mode to confirm it opens and sells offline.
 
+## Sending Data To The Owner
+
+- Every phone sends its sales, stock changes and stock status to your Google Sheet **by itself every 3 minutes** whenever there's internet, and right after each sale.
+- Staff can also tap **Sync Now** on the **Sync To Owner** card (Benta screen) to send right away. The card shows how many records are waiting and when they were last sent.
+- The owner sees everything in **Reports → Live From All Phones**: today's sales per phone, stock left and the last stock status. It refreshes every 3 minutes while open, or tap **Refresh**.
+- Each phone needs the same Google Sheet link in **Settings → Google Sheets Sync** (owner logs in once on that phone to paste it), and its own **Device name** so you can tell the phones apart.
+
+**If you already set up the Google Sheet script before version 1.1.0:** open the Sheet → **Extensions → Apps Script**, replace the code with the new `Code.gs`, save, then **Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy**. The link stays the same.
+
 ## Logging In
 
 | Account | Username | Password | Can Use |
